@@ -10,7 +10,7 @@ import { kvDe } from '../../lib/playlists.js';
 // Las voces se escuchan en /rolo/voces.html. Nunca le habla a YouTube y no guarda las frases.
 
 const MODELOS = 'gemini-2.5-flash-preview-tts,gemini-2.5-pro-preview-tts';
-const VOZ = 'Puck';
+const VOZ = 'Zubenelgenubi';
 const POR_DIA = 150;
 const MAX_TEXTO = 260;
 // Cómo debe sonar (Gemini sigue estas indicaciones en lenguaje normal).

@@ -60,7 +60,10 @@ for (const [voz, como] of VOCES) {
       const r = await fetch('/api/voz?muestra=' + encodeURIComponent(voz));
       if (!r.ok) {
         const j = await r.json().catch(() => ({}));
-        estado.textContent = j.error || ('No salió (' + r.status + ')');
+        // El motivo real (p. ej. sin cuota por hoy) va en los intentos.
+        const motivo = (j.intentos || []).find((x) => /cuota|429|quota/i.test(x));
+        estado.textContent = motivo ? 'Sin cuota por ahora' : (j.error || ('No salió (' + r.status + ')'));
+        estado.title = (j.intentos || []).join('\n');
         return;
       }
       const audio = new Audio(URL.createObjectURL(await r.blob()));
