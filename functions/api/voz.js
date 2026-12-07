@@ -277,8 +277,8 @@ const vozOpenAI = (env, pedida) => {
 };
 
 async function decirOpenAI(env, texto, voz) {
-  // APAGADO hasta que Moisés diga (no quiere gastar sus créditos aún): hace falta OPENAI_ACTIVO = 1 además de la llave.
-  if (variable(env, 'OPENAI_ACTIVO') !== '1') return { error: 'OpenAI apagado', intentos: ['openai: apagado'] };
+  // Se apaga poniendo OPENAI_ACTIVO = 0 (o quitando la llave).
+  if (variable(env, 'OPENAI_ACTIVO') === '0') return { error: 'OpenAI apagado', intentos: ['openai: apagado'] };
   const llave = variable(env, 'OPENAI_API_KEY');
   const modelo = variable(env, 'OPENAI_MODELO_VOZ') || OPENAI_MODELO;
   if (!llave) return { error: 'Sin OPENAI_API_KEY', intentos: ['openai: sin OPENAI_API_KEY'] };
@@ -388,7 +388,7 @@ export async function onRequestGet({ request, env }) {
     voz: vozDe(env, null),
     modelos: await modelosVivos(env, kv),
     voces: VOCES,
-    openai: { activo: variable(env, 'OPENAI_ACTIVO') === '1', llave: !!variable(env, 'OPENAI_API_KEY'), modelo: variable(env, 'OPENAI_MODELO_VOZ') || OPENAI_MODELO, voz: vozOpenAI(env, null), voces: VOCES_OPENAI },
+    openai: { activo: variable(env, 'OPENAI_ACTIVO') !== '0', llave: !!variable(env, 'OPENAI_API_KEY'), modelo: variable(env, 'OPENAI_MODELO_VOZ') || OPENAI_MODELO, voz: vozOpenAI(env, null), voces: VOCES_OPENAI },
     aura: { binding: !!ia(env), modelo: AURA_MODELO, voz: vozAura(env, null), voces: VOCES_AURA },
     escuchar: url.origin + '/rolo/voces.html',
   });
