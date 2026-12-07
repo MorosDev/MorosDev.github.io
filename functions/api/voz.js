@@ -1,6 +1,7 @@
 import { kvDe } from '../../lib/playlists.js';
 
 // POST https://onixmusic.pages.dev/api/voz   { texto, voz?, gemini? }  →  audio (la frase de Rolo dicha)
+//   Orden: OpenAI (si hay OPENAI_API_KEY) → Gemini → Aura. openai = false / gemini = false los salta.
 //   gemini = false: directo a la voz de Cloudflare (Aura); si no, Gemini primero y Aura de respaldo.
 // GET  https://onixmusic.pages.dev/api/voz?muestra=Puck       →  audio/wav de muestra (guardada, no gasta cuota)
 // GET  https://onixmusic.pages.dev/api/voz                     →  cómo está configurado
@@ -19,6 +20,14 @@ const ESTILO = 'Lee el siguiente texto en español de México, como un DJ cuate 
   'cálido, con buen humor y natural, a buen ritmo, sin sonar a locutor de radio ni a anuncio. Lee solo el texto, sin ' +
   'agregar nada:\n\n';
 const MUESTRA = 'Arrancamos con Natanael Cano, que oíste ayer. Luego te dejo a Eslabon Armado, que es nueva para ti.';
+// La voz de OpenAI (de paga con créditos de Moisés; secreto OPENAI_API_KEY). Opcional: OPENAI_VOZ, OPENAI_MODELO_VOZ.
+// `instructions` NO se lee en voz alta (es aparte del texto): ahí va el estilo y el ritmo.
+const OPENAI_MODELO = 'gpt-4o-mini-tts';
+const OPENAI_VOZ = 'ash';
+export const VOCES_OPENAI = ['ash', 'ballad', 'coral', 'echo', 'fable', 'onyx', 'nova', 'sage', 'shimmer', 'verse', 'alloy', 'marin', 'cedar'];
+const OPENAI_ESTILO = 'Habla en español de México, como un DJ cuate que te pone música en la noche: relajado, cálido, ' +
+  'con buen humor y natural. Ritmo PAUSADO, sin prisa, con pausas cortas en las comas y los puntos. Nada de locutor ' +
+  'de radio ni de anuncio. Pronuncia los nombres de artistas y canciones como se dicen en México.';
 // La voz de Cloudflare (Deepgram Aura 2 en español, Workers AI: binding `AI`). Opcional: AURA_VOZ.
 const AURA_MODELO = '@cf/deepgram/aura-2-es';
 const AURA_VOZ = 'nestor';
@@ -130,6 +139,33 @@ function base64ABytes(b64) {
   return bytes;
 }
 
+/**
+ * Gemini a veces deja un chirrido al final (Moisés: "como interferencia"). Se corta lo que va después del último tramo
+ * con voz de verdad (más 150 ms de aire) y se apaga suave en los últimos 60 ms. PCM de 16 bits.
+ */
+function limpiarFinal(pcm, rate) {
+  const n = Math.floor(pcm.length / 2);
+  if (n < rate / 2) return pcm.subarray(0, n * 2);
+  const m = new Int16Array(pcm.buffer, pcm.byteOffset, n).slice();
+  const ventana = Math.floor(rate * 0.02);
+  // Volumen de la voz: el más alto de las ventanas; "voz" = ventana con más del 8 % de eso.
+  let max = 0;
+  const niveles = [];
+  for (let i = 0; i + ventana <= n; i += ventana) {
+    let suma = 0;
+    for (let j = i; j < i + ventana; j++) suma += m[j] * m[j];
+    const rms = Math.sqrt(suma / ventana);
+    niveles.push(rms);
+    if (rms > max) max = rms;
+  }
+  let ultimo = niveles.length - 1;
+  while (ultimo > 0 && niveles[ultimo] < max * 0.08) ultimo--;
+  const fin = Math.min(n, (ultimo + 1) * ventana + Math.floor(rate * 0.15));
+  const fundido = Math.min(fin, Math.floor(rate * 0.06));
+  for (let k = 0; k < fundido; k++) m[fin - 1 - k] = Math.round(m[fin - 1 - k] * (k / fundido));
+  return new Uint8Array(m.buffer, 0, fin * 2);
+}
+
 async function decir(env, kv, texto, voz) {
   const llave = variable(env, 'GEMINI_API_KEY');
   if (!llave) return { error: 'Falta GEMINI_API_KEY', intentos: [] };
@@ -168,7 +204,7 @@ async function decir(env, kv, texto, voz) {
       if (!parte) { intentos.push(`${modelo}: sin audio (${j?.candidates?.[0]?.finishReason || 'sin motivo'})`); continue; }
       const tipo = String(parte.inlineData.mimeType || '');
       const rate = Number((tipo.match(/rate=(\d+)/) || [])[1]) || 24000;
-      const pcm = base64ABytes(parte.inlineData.data);
+      const pcm = limpiarFinal(base64ABytes(parte.inlineData.data), rate);
       return { audio: wav(pcm, rate), por: modelo, ms: Date.now() - inicio, intentos };
     } catch (e) {
       intentos.push(`${modelo}: ${e?.name === 'TimeoutError' ? 'tardó más de 25 s' : (e?.message || e)} (${Date.now() - t0} ms)`);
@@ -234,6 +270,35 @@ async function decirAura(env, texto, voz) {
   return { error: 'Cloudflare no dio la voz', intentos };
 }
 
+const vozOpenAI = (env, pedida) => {
+  if (pedida && VOCES_OPENAI.includes(pedida)) return pedida;
+  const v = variable(env, 'OPENAI_VOZ');
+  return v && VOCES_OPENAI.includes(v) ? v : OPENAI_VOZ;
+};
+
+async function decirOpenAI(env, texto, voz) {
+  const llave = variable(env, 'OPENAI_API_KEY');
+  const modelo = variable(env, 'OPENAI_MODELO_VOZ') || OPENAI_MODELO;
+  if (!llave) return { error: 'Sin OPENAI_API_KEY', intentos: ['openai: sin OPENAI_API_KEY'] };
+  const t0 = Date.now();
+  try {
+    const r = await fetch('https://api.openai.com/v1/audio/speech', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${llave}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: modelo, voice: voz, input: texto, instructions: OPENAI_ESTILO, response_format: 'mp3' }),
+    });
+    if (!r.ok) {
+      const t = (await r.text().catch(() => '')).slice(0, 200);
+      return { error: `OpenAI ${r.status}`, intentos: [`${modelo}: respondió ${r.status}: ${t}`] };
+    }
+    const audio = new Uint8Array(await r.arrayBuffer());
+    if (audio.length < 500) return { error: 'OpenAI sin audio', intentos: [`${modelo}: llegó vacía`] };
+    return { audio, tipo: 'audio/mpeg', por: modelo, modelo, ms: Date.now() - t0, intentos: [] };
+  } catch (e) {
+    return { error: String(e), intentos: [`${modelo}: ${String(e?.message || e).slice(0, 200)}`] };
+  }
+}
+
 function comoAudio(res, voz) {
   return new Response(res.audio, {
     headers: {
@@ -259,6 +324,13 @@ export async function onRequestPost({ request, env }) {
   }
   const voz = vozDe(env, d?.voz);
   const intentos = [];
+  // OpenAI primero (suena mejor y sin ruido al final); si no hay llave o falla, lo de antes.
+  if (d?.openai !== false) {
+    const vo = vozOpenAI(env, d?.vozOpenAI);
+    const r0 = await decirOpenAI(env, texto, vo);
+    if (r0.audio) return comoAudio(r0, vo);
+    intentos.push(...r0.intentos);
+  }
   if (d?.gemini !== false) {
     const res = await decir(env, kv, texto, voz);
     if (res.audio) return comoAudio(res, voz);
@@ -277,6 +349,17 @@ export async function onRequestGet({ request, env }) {
   const kv = kvDe(env);
   const pedida = url.searchParams.get('muestra');
   const pedidaAura = url.searchParams.get('aura');
+  const pedidaOpenAI = url.searchParams.get('openai');
+  if (pedidaOpenAI) {
+    if (!VOCES_OPENAI.includes(pedidaOpenAI)) return json({ ok: false, error: 'Esa voz no existe' }, 404);
+    const clave = `voz:muestra:openai1:${pedidaOpenAI}`;
+    const guardada = kv ? await kv.get(clave, 'arrayBuffer') : null;
+    if (guardada) return new Response(guardada, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400' } });
+    const res = await decirOpenAI(env, MUESTRA, pedidaOpenAI);
+    if (!res.audio) return json({ ok: false, error: res.error, intentos: res.intentos }, 503);
+    if (kv) await kv.put(clave, res.audio).catch(() => {});
+    return comoAudio(res, pedidaOpenAI);
+  }
   if (pedidaAura) {
     if (!VOCES_AURA.includes(pedidaAura)) return json({ ok: false, error: 'Esa voz no existe' }, 404);
     const clave = `voz:muestra:aura1:${pedidaAura}`;
@@ -303,6 +386,7 @@ export async function onRequestGet({ request, env }) {
     voz: vozDe(env, null),
     modelos: await modelosVivos(env, kv),
     voces: VOCES,
+    openai: { llave: !!variable(env, 'OPENAI_API_KEY'), modelo: variable(env, 'OPENAI_MODELO_VOZ') || OPENAI_MODELO, voz: vozOpenAI(env, null), voces: VOCES_OPENAI },
     aura: { binding: !!ia(env), modelo: AURA_MODELO, voz: vozAura(env, null), voces: VOCES_AURA },
     escuchar: url.origin + '/rolo/voces.html',
   });

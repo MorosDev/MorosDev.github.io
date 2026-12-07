@@ -29,8 +29,11 @@
   <h1>Voces para Rolo</h1>
   <p>Toca ▶ para oír cada voz diciendo la misma frase. La primera vez tarda unos segundos (se genera); después ya sale al instante. Elige la que más te guste y dile a Claude cuál.</p>
   <div class="frase">«Arrancamos con Natanael Cano, que oíste ayer. Luego te dejo a Eslabon Armado, que es nueva para ti.»</div>
+  <h2>OpenAI</h2>
+  <p>La que usa Rolo primero (con los créditos de OpenAI). Habla pausado y sin ruido al final.</p>
+  <ul id="openai"></ul>
   <h2>Gemini (Google)</h2>
-  <p>La mejor, pero con pocas al día: Rolo la usa al prenderlo y cuando le pides algo.</p>
+  <p>Respaldo si OpenAI falla: pocas al día, solo al prenderlo y cuando le pides algo.</p>
   <ul id="lista"></ul>
   <h2>Cloudflare (Aura)</h2>
   <p>Para lo demás. Necesita que en Cloudflare esté conectada la IA (binding <b>AI</b>).</p>
@@ -45,14 +48,17 @@ const VOCES = [
   ['Alnilam', 'firme'], ['Schedar', 'pareja'], ['Gacrux', 'madura'], ['Pulcherrima', 'directa'], ['Achird', 'amigable'],
   ['Zubenelgenubi', 'casual'], ['Vindemiatrix', 'amable'], ['Sadachbill', 'viva'], ['Sadaltager', 'conocedora'], ['Sulafat', 'cálida'],
 ];
+const OPENAI = [['ash', 'hombre, cálido'], ['ballad', 'hombre, suave'], ['echo', 'hombre, claro'], ['onyx', 'hombre, grave'],
+  ['verse', 'hombre, expresivo'], ['cedar', 'hombre, natural'], ['fable', 'neutral'], ['alloy', 'neutral'],
+  ['coral', 'mujer, cálida'], ['nova', 'mujer, viva'], ['sage', 'mujer, tranquila'], ['shimmer', 'mujer, clara'], ['marin', 'mujer, natural']];
 const AURA = [['nestor', 'hombre'], ['sirio', 'hombre'], ['alvaro', 'hombre'], ['javier', 'hombre'], ['aquila', 'hombre'],
   ['carina', 'mujer'], ['celeste', 'mujer'], ['diana', 'mujer'], ['estrella', 'mujer'], ['selena', 'mujer']];
 const lista = document.getElementById('lista');
 let sonando = null;
 let actual = null;
 fetch('/api/voz').then((r) => r.json()).then((j) => {
-  actual = j.voz;
-  document.querySelectorAll('li').forEach((li) => li.classList.toggle('actual', li.dataset.voz === actual));
+  actual = [j.voz, j.openai && j.openai.voz];
+  document.querySelectorAll('li').forEach((li) => li.classList.toggle('actual', actual.includes(li.dataset.voz)));
 }).catch(() => {});
 function fila(destino, voz, como, url) {
   const li = document.createElement('li');
@@ -76,7 +82,7 @@ function fila(destino, voz, como, url) {
       }
       const audio = new Audio(URL.createObjectURL(await r.blob()));
       sonando = audio;
-      estado.textContent = voz === actual ? 'La de ahorita' : '';
+      estado.textContent = (actual || []).includes(voz) ? 'La de ahorita' : '';
       await audio.play();
     } catch (e) {
       estado.textContent = 'No salió';
@@ -87,6 +93,7 @@ function fila(destino, voz, como, url) {
   destino.appendChild(li);
 }
 for (const [voz, como] of VOCES) fila(lista, voz, como, '/api/voz?muestra=' + encodeURIComponent(voz));
+for (const [voz, como] of OPENAI) fila(document.getElementById('openai'), voz, como, '/api/voz?openai=' + voz);
 for (const [voz, como] of AURA) fila(document.getElementById('aura'), voz, como, '/api/voz?aura=' + voz);
 </script>
 </body>
