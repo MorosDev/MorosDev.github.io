@@ -14,7 +14,7 @@ const MODELOS = 'gemini-2.5-flash-preview-tts,gemini-2.5-pro-preview-tts';
 const VOZ = 'Zubenelgenubi';
 const POR_DIA = 150;
 const MAX_TEXTO = 260;
-// Cómo debe sonar (Gemini sigue estas indicaciones en lenguaje normal).
+// Ya no se manda (gemini-3.8-flash-tts lo leía en voz alta); se queda por si se usa como instrucción de sistema.
 const ESTILO = 'Lee el siguiente texto en español de México, como un DJ cuate que te está poniendo música: relajado, ' +
   'cálido, con buen humor y natural, a buen ritmo, sin sonar a locutor de radio ni a anuncio. Lee solo el texto, sin ' +
   'agregar nada:\n\n';
@@ -143,7 +143,8 @@ async function decir(env, kv, texto, voz) {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': llave },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: ESTILO + texto }] }],
+          // Solo la frase: los modelos nuevos LEÍAN en voz alta las indicaciones de estilo (Moisés, 8 dic).
+          contents: [{ parts: [{ text: texto }] }],
           generationConfig: {
             responseModalities: ['AUDIO'],
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } },
