@@ -14,6 +14,11 @@ solo al subir a `main`) y también en `morosdev.github.io` (GitHub Pages: ahí s
   Issue en `MorosDev/On-x` con la llave guardada en Cloudflare (secreto `GITHUB_REPORTES`: token fine-grained solo de
   On-x con Issues de lectura y escritura). El mismo fallo se junta como comentario en su Issue abierto; máx. 6 al día
   por red (la IP se guarda revuelta 2 días en el KV). Sin la llave contesta 503.
+- `/api/rolo`: la IA de ROLO, el DJ de Ónix (`functions/api/rolo.js`; instrucciones y revisiones en `lib/rolo.js`,
+  se cambian aquí sin sacar versión de la app). La app manda candidatas reales y la IA solo elige, ordena y escribe la
+  frase. Gemini (secreto `GEMINI_API_KEY`; modelos en `GEMINI_MODELOS_ENTENDER/_PEDIDO/_AUTO`, opcional) → Workers AI
+  (binding `AI`, modelo en `CF_MODELO`, opcional) → 503 y la app lo arma sola. `GET /api/rolo` dice qué falta;
+  `GET /api/rolo?probar=1` hace una prueba real. Nunca le habla a YouTube; máx. 120 al día por red.
 - `lib/onix.js`: lo compartido (páginas, oEmbed, código de las ocultas).
 - `404.html`: en GitHub Pages manda `/c/<id>` y `/o/<código>` a onixmusic.pages.dev.
 
