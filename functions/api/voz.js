@@ -43,7 +43,46 @@ function variable(env, nombre) {
   return k ? String(env[k]).trim() : null;
 }
 
-const modelos = (env) => (variable(env, 'GEMINI_MODELOS_VOZ') || MODELOS).split(',').map((m) => m.trim()).filter(Boolean);
+const fijos = (env) => (variable(env, 'GEMINI_MODELOS_VOZ') || '').split(',').map((m) => m.trim()).filter(Boolean);
+
+/**
+ * Los modelos de voz que Google tiene HOY: se le pregunta la lista (1 vez al día, guardada en KV) y se quedan los que
+ * dicen "tts". Así, cuando Google quite unos (p. ej. los "preview") y saque otros, Rolo cambia solo, sin tocar nada.
+ * Orden: primero los que no son de prueba, luego flash antes que pro, y los más nuevos primero.
+ * GEMINI_MODELOS_VOZ (opcional) manda sobre esto.
+ */
+async function modelosVivos(env, kv) {
+  const f = fijos(env);
+  if (f.length) return f;
+  const llave = variable(env, 'GEMINI_API_KEY');
+  const guardados = kv ? await kv.get('voz:modelos:v1', 'json').catch(() => null) : null;
+  if (Array.isArray(guardados) && guardados.length) return guardados;
+  if (!llave) return MODELOS.split(',');
+  try {
+    const nombres = [];
+    let pagina = '';
+    for (let i = 0; i < 5; i++) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200${pagina ? '&pageToken=' + encodeURIComponent(pagina) : ''}`,
+        { headers: { 'x-goog-api-key': llave }, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) break;
+      const j = await r.json();
+      for (const m of j.models || []) {
+        const n = String(m.name || '').replace(/^models\//, '');
+        if (/tts/i.test(n) && (m.supportedGenerationMethods || []).includes('generateContent')) nombres.push(n);
+      }
+      pagina = j.nextPageToken;
+      if (!pagina) break;
+    }
+    const version = (n) => Number((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1]) || 0;
+    const lista = [...new Set(nombres)].sort((a, b) =>
+      (/preview|exp/.test(a) - /preview|exp/.test(b)) || (/pro/.test(a) - /pro/.test(b)) || (version(b) - version(a))).slice(0, 3);
+    if (lista.length) {
+      if (kv) await kv.put('voz:modelos:v1', JSON.stringify(lista), { expirationTtl: 86400 }).catch(() => {});
+      return lista;
+    }
+  } catch (e) { /* sin lista: los de siempre */ }
+  return MODELOS.split(',');
+}
 const vozDe = (env, pedida) => {
   const v = String(pedida || '').trim();
   return VOCES.includes(v) ? v : (VOCES.includes(variable(env, 'GEMINI_VOZ')) ? variable(env, 'GEMINI_VOZ') : VOZ);
@@ -96,7 +135,7 @@ async function decir(env, kv, texto, voz) {
   if (!llave) return { error: 'Falta GEMINI_API_KEY', intentos: [] };
   const intentos = [];
   const inicio = Date.now();
-  for (const modelo of modelos(env)) {
+  for (const modelo of await modelosVivos(env, kv)) {
     if (kv && (await kv.get(`rolo:agotado:${modelo}`))) { intentos.push(`${modelo}: sin cuota por ahora`); continue; }
     const t0 = Date.now();
     try {
@@ -261,7 +300,7 @@ export async function onRequestGet({ request, env }) {
   return json({
     llave: !!variable(env, 'GEMINI_API_KEY'),
     voz: vozDe(env, null),
-    modelos: modelos(env),
+    modelos: await modelosVivos(env, kv),
     voces: VOCES,
     aura: { binding: !!ia(env), modelo: AURA_MODELO, voz: vozAura(env, null), voces: VOCES_AURA },
     escuchar: url.origin + '/rolo/voces.html',
