@@ -19,6 +19,9 @@ solo al subir a `main`) y también en `morosdev.github.io` (GitHub Pages: ahí s
   frase. Gemini (secreto `GEMINI_API_KEY`; modelos en `GEMINI_MODELOS_ENTENDER/_PEDIDO/_AUTO`, opcional) → Workers AI
   (binding `AI`, modelo en `CF_MODELO`, opcional) → 503 y la app lo arma sola. `GET /api/rolo` dice qué falta;
   `GET /api/rolo?probar=1` hace una prueba real. Nunca le habla a YouTube; máx. 120 al día por red.
+- `/api/voz`: la VOZ de Rolo (`functions/api/voz.js`): `POST {texto, voz?}` → WAV con Gemini (texto a voz; misma
+  `GEMINI_API_KEY`; voz por defecto en `GEMINI_VOZ`, modelos en `GEMINI_MODELOS_VOZ`, opcionales). Máx. 150 al día por
+  red. Las 30 voces se oyen en `/rolo/voces.html` (cada muestra se genera una vez y se guarda en el KV).
 - `lib/onix.js`: lo compartido (páginas, oEmbed, código de las ocultas).
 - `404.html`: en GitHub Pages manda `/c/<id>` y `/o/<código>` a onixmusic.pages.dev.
 

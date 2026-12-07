@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voces para Rolo · Ónix</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #151417; color: #F2F0F4; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.02em; }
+  p { color: #A9A4AF; margin: 0 0 16px; }
+  .frase { background: #201E24; border-radius: 16px; padding: 16px; color: #D9D5DE; margin-bottom: 24px; }
+  ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  li { display: flex; align-items: center; gap: 16px; background: #1D1B21; border-radius: 16px; padding: 8px 16px 8px 8px; min-height: 64px; }
+  li.actual { outline: 2px solid #F0213F; }
+  button { width: 48px; height: 48px; border-radius: 50%; border: 0; background: #F2F0F4; color: #151417; font-size: 18px; cursor: pointer; flex: none; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .nombre { font-weight: 700; }
+  .como { color: #A9A4AF; font-size: 14px; }
+  .estado { margin-left: auto; color: #A9A4AF; font-size: 13px; text-align: right; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Voces para Rolo</h1>
+  <p>Toca ▶ para oír cada voz diciendo la misma frase. La primera vez tarda unos segundos (se genera); después ya sale al instante. Elige la que más te guste y dile a Claude cuál.</p>
+  <div class="frase">«Arrancamos con Natanael Cano, que oíste ayer. Luego te dejo a Eslabon Armado, que es nueva para ti.»</div>
+  <ul id="lista"></ul>
+</main>
+<script>
+const VOCES = [
+  ['Puck', 'animada'], ['Zephyr', 'brillante'], ['Charon', 'informativa'], ['Kore', 'firme'], ['Fenrir', 'emocionada'],
+  ['Leda', 'juvenil'], ['Orus', 'firme'], ['Aoede', 'ligera'], ['Callirrhoe', 'relajada'], ['Autonoe', 'brillante'],
+  ['Enceladus', 'con aire'], ['Iapetus', 'clara'], ['Umbriel', 'relajada'], ['Algieba', 'suave'], ['Despina', 'suave'],
+  ['Erinome', 'clara'], ['Algenib', 'rasposa'], ['Rasalgethi', 'informativa'], ['Laomedeia', 'animada'], ['Achernar', 'suave'],
+  ['Alnilam', 'firme'], ['Schedar', 'pareja'], ['Gacrux', 'madura'], ['Pulcherrima', 'directa'], ['Achird', 'amigable'],
+  ['Zubenelgenubi', 'casual'], ['Vindemiatrix', 'amable'], ['Sadachbill', 'viva'], ['Sadaltager', 'conocedora'], ['Sulafat', 'cálida'],
+];
+const lista = document.getElementById('lista');
+let sonando = null;
+let actual = null;
+fetch('/api/voz').then((r) => r.json()).then((j) => {
+  actual = j.voz;
+  document.querySelectorAll('li').forEach((li) => li.classList.toggle('actual', li.dataset.voz === actual));
+}).catch(() => {});
+for (const [voz, como] of VOCES) {
+  const li = document.createElement('li');
+  li.dataset.voz = voz;
+  li.innerHTML = `<button aria-label="Oír ${voz}">▶</button><div><div class="nombre">${voz}</div><div class="como">${como}</div></div><div class="estado"></div>`;
+  const boton = li.querySelector('button');
+  const estado = li.querySelector('.estado');
+  boton.onclick = async () => {
+    if (sonando) { sonando.pause(); sonando = null; }
+    boton.disabled = true;
+    estado.textContent = 'Generando…';
+    try {
+      const r = await fetch('/api/voz?muestra=' + encodeURIComponent(voz));
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        estado.textContent = j.error || ('No salió (' + r.status + ')');
+        return;
+      }
+      const audio = new Audio(URL.createObjectURL(await r.blob()));
+      sonando = audio;
+      estado.textContent = voz === actual ? 'La de ahorita' : '';
+      await audio.play();
+    } catch (e) {
+      estado.textContent = 'No salió';
+    } finally {
+      boton.disabled = false;
+    }
+  };
+  lista.appendChild(li);
+}
+</script>
+</body>
+</html>
