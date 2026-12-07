@@ -290,7 +290,7 @@ export async function onRequestGet({ request, env }) {
   if (pedida) {
     if (!VOCES.includes(pedida)) return json({ ok: false, error: 'Esa voz no existe' }, 404);
     // Cada muestra se pide a Gemini UNA vez y se guarda (escucharlas otra vez no gasta cuota).
-    const clave = `voz:muestra:v1:${pedida}`;
+    const clave = `voz:muestra:v2:${pedida}`;
     const guardada = kv ? await kv.get(clave, 'arrayBuffer') : null;
     if (guardada) return new Response(guardada, { headers: { 'content-type': 'audio/wav', 'cache-control': 'public, max-age=86400' } });
     const res = await decir(env, kv, MUESTRA, pedida);
