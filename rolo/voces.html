@@ -10,6 +10,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: #151417; color: #F2F0F4; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 560px; margin: 0 auto; padding: 32px 16px 48px; }
+  h2 { font-size: 20px; margin: 32px 0 8px; }
   h1 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.02em; }
   p { color: #A9A4AF; margin: 0 0 16px; }
   .frase { background: #201E24; border-radius: 16px; padding: 16px; color: #D9D5DE; margin-bottom: 24px; }
@@ -28,7 +29,12 @@
   <h1>Voces para Rolo</h1>
   <p>Toca ▶ para oír cada voz diciendo la misma frase. La primera vez tarda unos segundos (se genera); después ya sale al instante. Elige la que más te guste y dile a Claude cuál.</p>
   <div class="frase">«Arrancamos con Natanael Cano, que oíste ayer. Luego te dejo a Eslabon Armado, que es nueva para ti.»</div>
+  <h2>Gemini (Google)</h2>
+  <p>La mejor, pero con pocas al día: Rolo la usa al prenderlo y cuando le pides algo.</p>
   <ul id="lista"></ul>
+  <h2>Cloudflare (Aura)</h2>
+  <p>Para lo demás. Necesita que en Cloudflare esté conectada la IA (binding <b>AI</b>).</p>
+  <ul id="aura"></ul>
 </main>
 <script>
 const VOCES = [
@@ -39,6 +45,8 @@ const VOCES = [
   ['Alnilam', 'firme'], ['Schedar', 'pareja'], ['Gacrux', 'madura'], ['Pulcherrima', 'directa'], ['Achird', 'amigable'],
   ['Zubenelgenubi', 'casual'], ['Vindemiatrix', 'amable'], ['Sadachbill', 'viva'], ['Sadaltager', 'conocedora'], ['Sulafat', 'cálida'],
 ];
+const AURA = [['nestor', 'hombre'], ['sirio', 'hombre'], ['alvaro', 'hombre'], ['javier', 'hombre'], ['aquila', 'hombre'],
+  ['carina', 'mujer'], ['celeste', 'mujer'], ['diana', 'mujer'], ['estrella', 'mujer'], ['selena', 'mujer']];
 const lista = document.getElementById('lista');
 let sonando = null;
 let actual = null;
@@ -46,7 +54,7 @@ fetch('/api/voz').then((r) => r.json()).then((j) => {
   actual = j.voz;
   document.querySelectorAll('li').forEach((li) => li.classList.toggle('actual', li.dataset.voz === actual));
 }).catch(() => {});
-for (const [voz, como] of VOCES) {
+function fila(destino, voz, como, url) {
   const li = document.createElement('li');
   li.dataset.voz = voz;
   li.innerHTML = `<button aria-label="Oír ${voz}">▶</button><div><div class="nombre">${voz}</div><div class="como">${como}</div></div><div class="estado"></div>`;
@@ -57,7 +65,7 @@ for (const [voz, como] of VOCES) {
     boton.disabled = true;
     estado.textContent = 'Generando…';
     try {
-      const r = await fetch('/api/voz?muestra=' + encodeURIComponent(voz));
+      const r = await fetch(url);
       if (!r.ok) {
         const j = await r.json().catch(() => ({}));
         // El motivo real (p. ej. sin cuota por hoy) va en los intentos.
@@ -76,8 +84,10 @@ for (const [voz, como] of VOCES) {
       boton.disabled = false;
     }
   };
-  lista.appendChild(li);
+  destino.appendChild(li);
 }
+for (const [voz, como] of VOCES) fila(lista, voz, como, '/api/voz?muestra=' + encodeURIComponent(voz));
+for (const [voz, como] of AURA) fila(document.getElementById('aura'), voz, como, '/api/voz?aura=' + voz);
 </script>
 </body>
 </html>

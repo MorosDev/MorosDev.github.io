@@ -22,6 +22,8 @@ solo al subir a `main`) y también en `morosdev.github.io` (GitHub Pages: ahí s
 - `/api/voz`: la VOZ de Rolo (`functions/api/voz.js`): `POST {texto, voz?}` → WAV con Gemini (texto a voz; misma
   `GEMINI_API_KEY`; voz por defecto en `GEMINI_VOZ`, modelos en `GEMINI_MODELOS_VOZ`, opcionales). Máx. 150 al día por
   red. Las 30 voces se oyen en `/rolo/voces.html` (cada muestra se genera una vez y se guarda en el KV).
+  Respaldo y voz de lo no importante (`gemini: false`): Deepgram Aura 2 en español por Workers AI (binding `AI`;
+  voz en `AURA_VOZ`, opcional). Si ninguna sale, la app usa la voz del celular.
 - `lib/onix.js`: lo compartido (páginas, oEmbed, código de las ocultas).
 - `404.html`: en GitHub Pages manda `/c/<id>` y `/o/<código>` a onixmusic.pages.dev.
 

@@ -1,6 +1,7 @@
 import { kvDe } from '../../lib/playlists.js';
 
-// POST https://onixmusic.pages.dev/api/voz   { texto, voz? }  →  audio/wav (la frase de Rolo dicha)
+// POST https://onixmusic.pages.dev/api/voz   { texto, voz?, gemini? }  →  audio (la frase de Rolo dicha)
+//   gemini = false: directo a la voz de Cloudflare (Aura); si no, Gemini primero y Aura de respaldo.
 // GET  https://onixmusic.pages.dev/api/voz?muestra=Puck       →  audio/wav de muestra (guardada, no gasta cuota)
 // GET  https://onixmusic.pages.dev/api/voz                     →  cómo está configurado
 //
@@ -18,6 +19,10 @@ const ESTILO = 'Lee el siguiente texto en español de México, como un DJ cuate 
   'cálido, con buen humor y natural, a buen ritmo, sin sonar a locutor de radio ni a anuncio. Lee solo el texto, sin ' +
   'agregar nada:\n\n';
 const MUESTRA = 'Arrancamos con Natanael Cano, que oíste ayer. Luego te dejo a Eslabon Armado, que es nueva para ti.';
+// La voz de Cloudflare (Deepgram Aura 2 en español, Workers AI: binding `AI`). Opcional: AURA_VOZ.
+const AURA_MODELO = '@cf/deepgram/aura-2-es';
+const AURA_VOZ = 'nestor';
+export const VOCES_AURA = ['nestor', 'sirio', 'alvaro', 'javier', 'aquila', 'carina', 'celeste', 'diana', 'estrella', 'selena'];
 export const VOCES = [
   'Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus',
   'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar',
@@ -132,10 +137,67 @@ async function decir(env, kv, texto, voz) {
   return { error: 'Gemini no dio la voz', intentos };
 }
 
+function ia(env) {
+  if (!env) return null;
+  if (env.AI && typeof env.AI.run === 'function') return env.AI;
+  const k = Object.keys(env).find((x) => x.trim().toUpperCase() === 'AI');
+  return k && typeof env[k]?.run === 'function' ? env[k] : null;
+}
+
+const vozAura = (env, pedida) => {
+  const v = String(pedida || '').trim().toLowerCase();
+  if (VOCES_AURA.includes(v)) return v;
+  const e = (variable(env, 'AURA_VOZ') || '').toLowerCase();
+  return VOCES_AURA.includes(e) ? e : AURA_VOZ;
+};
+
+/** Lo que devuelva Workers AI (stream, buffer, bytes o {audio: base64}) → bytes. */
+async function aBytes(x) {
+  if (!x) return null;
+  if (x instanceof Uint8Array) return x;
+  if (x instanceof ArrayBuffer) return new Uint8Array(x);
+  if (typeof x.getReader === 'function') return new Uint8Array(await new Response(x).arrayBuffer());
+  if (typeof x.arrayBuffer === 'function') return new Uint8Array(await x.arrayBuffer());
+  if (typeof x.audio === 'string') return base64ABytes(x.audio);
+  if (x.audio) return aBytes(x.audio);
+  return null;
+}
+
+function tipoDe(b) {
+  const t = String.fromCharCode(...b.slice(0, 4));
+  if (t === 'RIFF') return 'audio/wav';
+  if (t === 'OggS') return 'audio/ogg';
+  if (t === 'fLaC') return 'audio/flac';
+  return 'audio/mpeg';
+}
+
+async function decirAura(env, texto, voz) {
+  const ai = ia(env);
+  if (!ai) return { error: 'Cloudflare: falta el binding AI', intentos: ['aura: falta el binding AI'] };
+  const intentos = [];
+  const inicio = Date.now();
+  // Primero con voz y WAV; si no acepta algo de eso, más simple (no se pudo leer su documentación desde aquí).
+  const pruebas = [
+    { text: texto, speaker: voz, encoding: 'linear16', container: 'wav' },
+    { text: texto, speaker: voz },
+    { text: texto },
+  ];
+  for (const entrada of pruebas) {
+    try {
+      const b = await aBytes(await ai.run(AURA_MODELO, entrada));
+      if (b && b.length > 100) return { audio: b, tipo: tipoDe(b), por: `aura-2-es (${entrada.speaker || 'su voz'})`, ms: Date.now() - inicio, intentos };
+      intentos.push(`aura ${Object.keys(entrada).join('+')}: sin audio`);
+    } catch (e) {
+      intentos.push(`aura ${Object.keys(entrada).join('+')}: ${String(e?.message || e).slice(0, 160)}`);
+    }
+  }
+  return { error: 'Cloudflare no dio la voz', intentos };
+}
+
 function comoAudio(res, voz) {
   return new Response(res.audio, {
     headers: {
-      'content-type': 'audio/wav',
+      'content-type': res.tipo || 'audio/wav',
       'cache-control': 'no-store',
       'x-onix-por': `${res.por} · ${voz} · ${res.ms} ms`,
     },
@@ -156,18 +218,35 @@ export async function onRequestPost({ request, env }) {
     await kv.put(clave, String(van + 1), { expirationTtl: 2 * 86400 });
   }
   const voz = vozDe(env, d?.voz);
-  const res = await decir(env, kv, texto, voz);
-  if (!res.audio) {
-    console.log('Rolo sin voz:', JSON.stringify(res.intentos));
-    return json({ ok: false, error: res.error, intentos: res.intentos }, 503);
+  const intentos = [];
+  if (d?.gemini !== false) {
+    const res = await decir(env, kv, texto, voz);
+    if (res.audio) return comoAudio(res, voz);
+    intentos.push(...res.intentos);
   }
-  return comoAudio(res, voz);
+  const aura = vozAura(env, d?.vozAura);
+  const res2 = await decirAura(env, texto, aura);
+  if (res2.audio) return comoAudio(res2, aura);
+  intentos.push(...res2.intentos);
+  console.log('Rolo sin voz:', JSON.stringify(intentos));
+  return json({ ok: false, error: 'No salió la voz', intentos }, 503);
 }
 
 export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const kv = kvDe(env);
   const pedida = url.searchParams.get('muestra');
+  const pedidaAura = url.searchParams.get('aura');
+  if (pedidaAura) {
+    if (!VOCES_AURA.includes(pedidaAura)) return json({ ok: false, error: 'Esa voz no existe' }, 404);
+    const clave = `voz:muestra:aura1:${pedidaAura}`;
+    const guardada = kv ? await kv.get(clave, 'arrayBuffer') : null;
+    if (guardada) return new Response(guardada, { headers: { 'content-type': tipoDe(new Uint8Array(guardada)), 'cache-control': 'public, max-age=86400' } });
+    const res = await decirAura(env, MUESTRA, pedidaAura);
+    if (!res.audio) return json({ ok: false, error: res.error, intentos: res.intentos }, 503);
+    if (kv) await kv.put(clave, res.audio).catch(() => {});
+    return comoAudio(res, pedidaAura);
+  }
   if (pedida) {
     if (!VOCES.includes(pedida)) return json({ ok: false, error: 'Esa voz no existe' }, 404);
     // Cada muestra se pide a Gemini UNA vez y se guarda (escucharlas otra vez no gasta cuota).
@@ -184,6 +263,7 @@ export async function onRequestGet({ request, env }) {
     voz: vozDe(env, null),
     modelos: modelos(env),
     voces: VOCES,
+    aura: { binding: !!ia(env), modelo: AURA_MODELO, voz: vozAura(env, null), voces: VOCES_AURA },
     escuchar: url.origin + '/rolo/voces.html',
   });
 }
