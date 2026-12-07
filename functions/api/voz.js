@@ -23,10 +23,10 @@ const MUESTRA = 'Arrancamos con Natanael Cano, que oíste ayer. Luego te dejo a 
 // La voz de OpenAI (de paga con créditos de Moisés; secreto OPENAI_API_KEY). Opcional: OPENAI_VOZ, OPENAI_MODELO_VOZ.
 // `instructions` NO se lee en voz alta (es aparte del texto): ahí va el estilo y el ritmo.
 const OPENAI_MODELO = 'gpt-4o-mini-tts';
-const OPENAI_VOZ = 'ash';
+const OPENAI_VOZ = 'onyx';
 export const VOCES_OPENAI = ['ash', 'ballad', 'coral', 'echo', 'fable', 'onyx', 'nova', 'sage', 'shimmer', 'verse', 'alloy', 'marin', 'cedar'];
 const OPENAI_ESTILO = 'Habla en español de México, como un DJ cuate que te pone música en la noche: relajado, cálido, ' +
-  'con buen humor y natural. Ritmo PAUSADO, sin prisa, con pausas cortas en las comas y los puntos. Nada de locutor ' +
+  'con buen humor y natural. Ritmo normal de plática, fluido, ni rápido ni lento, sin arrastrar las palabras. Nada de locutor ' +
   'de radio ni de anuncio. Pronuncia los nombres de artistas y canciones como se dicen en México.';
 // La voz de Cloudflare (Deepgram Aura 2 en español, Workers AI: binding `AI`). Opcional: AURA_VOZ.
 const AURA_MODELO = '@cf/deepgram/aura-2-es';
@@ -354,7 +354,7 @@ export async function onRequestGet({ request, env }) {
   const pedidaOpenAI = url.searchParams.get('openai');
   if (pedidaOpenAI) {
     if (!VOCES_OPENAI.includes(pedidaOpenAI)) return json({ ok: false, error: 'Esa voz no existe' }, 404);
-    const clave = `voz:muestra:openai1:${pedidaOpenAI}`;
+    const clave = `voz:muestra:openai2:${pedidaOpenAI}`;
     const guardada = kv ? await kv.get(clave, 'arrayBuffer') : null;
     if (guardada) return new Response(guardada, { headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=86400' } });
     const res = await decirOpenAI(env, MUESTRA, pedidaOpenAI);
