@@ -21,7 +21,7 @@ document.getElementById('open').addEventListener('submit',function(e){
   else if(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(host))id=u.searchParams.get('v')||(/^\/(shorts|embed|live)\//.test(u.pathname)?u.pathname.split('/')[2]:'');
   else if(['onixmusic.pages.dev','morosdev.github.io'].includes(host)){if(u.pathname==='/c/'||u.pathname==='/c')id=u.searchParams.get('v');else if(/^\/c\/[^/]+\/?$/.test(u.pathname))id=u.pathname.split('/')[2];}
  }catch(err){}
- if(valid(id)){location.href='https://onixmusic.pages.dev/c/'+id;return;}
+ if(valid(id)){location.href='/c/'+id;return;}
  document.getElementById('error').textContent='Introduce un enlace de canción compatible de Ónix o YouTube.';
 });
 </script></body></html>
