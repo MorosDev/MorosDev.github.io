@@ -39,7 +39,7 @@
   const v = q.get('v') || '';
   // Las canciones antiguas también llegan al reproductor nuevo.
   if (/^[A-Za-z0-9_-]{11}$/.test(v) && !v.startsWith('sc_')) {
-    location.replace('https://onixmusic.pages.dev/c/' + v);
+    location.replace('/c/' + v);
   }
   if (q.get('t')) document.getElementById('titulo').textContent = q.get('t');
   if (q.get('a')) document.getElementById('artista').textContent = q.get('a');
