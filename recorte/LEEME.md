@@ -1,14 +1,13 @@
 # El recortador de portadas
 
-Un Worker de Cloudflare aparte de la página: Pages no acepta el binding de Images, que es el que recorta. Se despliega solo con lo que hay en esta carpeta.
+Un Worker de Cloudflare aparte de la página: Pages no acepta el binding de Images, que es el que recorta. Ya está puesto: `https://foster-recorte.morosskotadi666.workers.dev` (esa misma dirección es la página de prueba).
 
-## Ponerlo la primera vez
-1. En dash.cloudflare.com: **Workers y Pages → Crear → Importar un repositorio** y escoger `MorosDev.github.io`.
-2. Nombre: `foster-recorte`. En la configuración avanzada, **directorio raíz**: `recorte`. Lo demás se queda como viene.
-3. Desplegar. El espacio donde se guardan los recortes se crea solo.
-4. Abrir la dirección que da (`https://foster-recorte.<algo>.workers.dev`) y tocar «Recortar todas».
+## Cambiarlo
+Subir cambios a esta carpeta **no** lo actualiza: hay que desplegarlo, con `wrangler deploy` desde aquí o con el conector de Cloudflare de Claude. Si algún día se pone en otra cuenta: crear la base `foster_recortes`, correrle `esquema.sql`, poner su ID en
+`wrangler.toml` y desplegar.
 
-No hay que contratar nada: todas las cuentas traen 5,000 imágenes nuevas al mes en Images y al pasarse da un error, no cobra. El Worker se detiene antes, en 4,500.
+No hay que contratar nada: todas las cuentas traen 5,000 imágenes nuevas al mes en Images y al pasarse da un error, no cobra. El Worker se detiene antes, en 4,500. Los recortes se guardan en D1 (100,000 escrituras gratis al día) y no en KV, que gratis deja unas 1,000
+al día en toda la cuenta y de ahí salen las playlists compartidas.
 
 ## Qué contesta
 - `GET /recorte?u=<portada>`: WebP de 800 × 800 con el fondo transparente. Solo acepta portadas de donde Foster las saca.

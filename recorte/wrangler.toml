@@ -1,5 +1,5 @@
 # El recortador de portadas de Foster. Es un Worker aparte porque Cloudflare Pages no acepta el binding de Images.
-# Cloudflare lo despliega solo al importar este repositorio con la carpeta raíz `recorte` (ver LEEME.md).
+# No se despliega solo al subir cambios aquí: ver LEEME.md.
 name = "foster-recorte"
 main = "worker.js"
 compatibility_date = "2026-12-01"
@@ -8,6 +8,8 @@ workers_dev = true
 [images]
 binding = "IMAGES"
 
-# Sin id: al desplegarlo por primera vez, Cloudflare crea el espacio solo.
-[[kv_namespaces]]
+# La base se crea una sola vez y se le corre esquema.sql.
+[[d1_databases]]
 binding = "RECORTES"
+database_name = "foster_recortes"
+database_id = "4a221fd1-36b5-49b4-aca2-1f254c6e980b"
