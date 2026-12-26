@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Prueba del recorte · Foster</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #151417; color: #F2F0F4; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.02em; }
+  p { color: #B5B0BB; margin: 0 0 16px; }
+  .botones { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  button, label.boton { min-height: 48px; padding: 0 24px; border-radius: 24px; border: 0; background: #F2F0F4; color: #151417; font: 600 16px system-ui, sans-serif; cursor: pointer; display: inline-flex; align-items: center; }
+  label.boton { background: #2A282F; color: #F2F0F4; }
+  button:disabled { opacity: .5; }
+  input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  input[type=file]:focus-visible + label, button:focus-visible { outline: 2px solid #8AB4FF; outline-offset: 2px; }
+  #resumen { background: #201E24; border-radius: 16px; padding: 16px; color: #F2F0F4; white-space: pre-line; }
+  ul { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 24px; }
+  .par { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .par > div { aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #201E24; display: grid; place-items: center; text-align: center; color: #B5B0BB; font-size: 14px; padding: 0; }
+  .par img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .par .corte { background: #1EBEA0; }
+  .par .mal { background: #3A2327; color: #FFC9CF; padding: 16px; }
+  .pie { display: flex; gap: 16px; justify-content: space-between; margin-top: 8px; font-size: 14px; color: #B5B0BB; }
+  .pie b { color: #F2F0F4; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Prueba del recorte</h1>
+  <p>Toca «Recortar todas». A la izquierda sale la portada y a la derecha lo que recortó Cloudflare, sobre verde para que se vean los errores. Luego mándale una captura a Claude.</p>
+  <div class="botones">
+    <button id="todas">Recortar todas</button>
+    <input type="file" id="mia" accept="image/*"><label class="boton" for="mia">Probar una mía</label>
+  </div>
+  <div id="resumen" role="status">Revisando…</div>
+  <ul id="lista"></ul>
+</main>
+<script>
+const PORTADAS = [
+  [
+    "Karol G",
+    "OCEAN",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/42/3c/36/423c3606-2ea7-fe23-9d74-b29e8ddbef7f/19UMGIM28164.rgb.jpg/800x800bb.jpg"
+  ],
+  [
+    "Luis Miguel",
+    "Navidades Luis Miguel",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music/fa/a3/47/mzi.hiaqptsd.jpg/800x800bb.jpg"
+  ],
+  [
+    "Sin Bandera",
+    "Sin Bandera",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/04/ac/d3/04acd39a-c2da-401b-5210-524ac423cdf5/mzi.pzoyrwfo.jpg/800x800bb.jpg"
+  ],
+  [
+    "Daddy Yankee",
+    "Barrio Fino",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2f/66/f0/2f66f0f1-c3c2-9dc0-8391-04804cabc8cf/24CRGIM46808.rgb.jpg/800x800bb.jpg"
+  ],
+  [
+    "Billie Eilish",
+    "HIT ME HARD AND SOFT",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/92/9f/69/929f69f1-9977-3a44-d674-11f70c852d1b/24UMGIM36186.rgb.jpg/800x800bb.jpg"
+  ],
+  [
+    "Shakira",
+    "Dónde Están Los Ladrones",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e5/6d/96/e56d9688-0239-7c8f-f907-7614c0f9860b/mzi.uffuznlo.jpg/800x800bb.jpg"
+  ],
+  [
+    "Christian Nodal",
+    "Ahora",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/03/b1/4f/03b14f40-2cf6-120a-09ae-4f1cf6d6101f/19UMGIM35897.rgb.jpg/800x800bb.jpg"
+  ],
+  [
+    "Taylor Swift",
+    "Taylor Swift",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/79/1c/b6/791cb61a-106e-8c4c-3ed9-10c8619bcda0/08UMGIM21979.rgb.jpg/800x800bb.jpg"
+  ],
+  [
+    "Los Bukis",
+    "Los Bukis",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/82/2a/7a/822a7a3c-bf53-86fa-6a23-578c71c07a32/06UMGIM10300.rgb.jpg/800x800bb.jpg"
+  ],
+  [
+    "Kendrick Lamar",
+    "Bad Blood",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/16/ac/6f/16ac6fdc-f3cd-6588-bd58-163cf41f7e58/00843930018314.rgb.jpg/800x800bb.jpg"
+  ]
+];
+const lista = document.getElementById('lista'), resumen = document.getElementById('resumen'), todas = document.getElementById('todas');
+const cuenta = { bien: 0, mal: 0, ms: 0, kb: 0, error: '' };
+
+function renglon(nombre, foto) {
+  const li = document.createElement('li');
+  li.innerHTML = '<div class="par"><div><img alt=""></div><div>Sin recortar</div></div><div class="pie"><b></b><span></span></div>';
+  li.querySelector('img').src = foto;
+  li.querySelector('img').alt = 'Portada de ' + nombre;
+  li.querySelector('b').textContent = nombre;
+  lista.append(li);
+  return li;
+}
+
+async function corta(li, pedir) {
+  const caja = li.querySelectorAll('.par > div')[1], dato = li.querySelector('.pie span');
+  caja.className = ''; caja.textContent = 'Recortando…';
+  const empieza = performance.now();
+  try {
+    const r = await pedir();
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error((e.error || r.status) + ': ' + (e.que || 'sin detalle')); }
+    const b = await r.blob(), ms = Math.round(performance.now() - empieza);
+    const img = new Image(); img.src = URL.createObjectURL(b); img.alt = 'Recorte';
+    caja.className = 'corte'; caja.replaceChildren(img);
+    dato.textContent = (r.headers.get('x-recorte') === 'guardado' ? 'ya guardado · ' : '') + (ms / 1000).toFixed(1) + ' s · ' + Math.round(b.size / 1024) + ' KB';
+    cuenta.bien++; cuenta.ms += ms; cuenta.kb += b.size / 1024;
+  } catch (e) {
+    caja.className = 'mal'; caja.textContent = e.message; cuenta.mal++; cuenta.error = e.message;
+  }
+  resumen.textContent = cuenta.bien + ' bien y ' + cuenta.mal + ' con error' +
+    (cuenta.bien ? '\nEn promedio: ' + (cuenta.ms / cuenta.bien / 1000).toFixed(1) + ' s y ' + Math.round(cuenta.kb / cuenta.bien) + ' KB' : '') + (cuenta.error ? '\nÚltimo error: ' + cuenta.error : '');
+}
+
+const filas = PORTADAS.map(([quien, disco, u]) => [renglon(quien + ' · ' + disco, u), () => fetch('/recorte?u=' + encodeURIComponent(u))]);
+todas.onclick = async () => {
+  todas.disabled = true;
+  for (const [li, pedir] of filas) await corta(li, pedir);
+  todas.disabled = false;
+};
+document.getElementById('mia').onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const li = renglon(f.name, URL.createObjectURL(f));
+  lista.prepend(li);
+  corta(li, () => fetch('/recorte', { method: 'POST', body: f }));
+};
+fetch('/estado').then((r) => r.json()).then((j) => {
+  resumen.textContent = !j.images ? 'Falta conectar Images en este Worker.' : !j.guarda ? 'Falta el espacio donde se guardan (RECORTES).' : 'Listo para probar. Este mes van ' + j.van + ' recortes de ' + j.tope + '.';
+}).catch((e) => { resumen.textContent = 'No contestó: ' + e.message; });
+</script>
+</body>
+</html>
