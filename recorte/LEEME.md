@@ -11,8 +11,8 @@ al día en toda la cuenta y de ahí salen las playlists compartidas.
 
 ## Qué contesta
 - `GET /recorte?u=<portada>`: WebP de 800 × 800 con el fondo transparente. Solo acepta portadas de donde Foster las saca.
-- `POST /recorte` con la foto en el cuerpo: lo mismo, para la portada que trae un archivo.
+- `POST /recorte` con la foto en el cuerpo: lo mismo, para la portada que trae un archivo. Esa no se guarda, ni ella ni su recorte.
 - `GET /estado`: si tiene todo conectado y cuántos recortes van este mes.
 - `/`: la página de prueba.
 
-Cada portada se recorta una vez y se guarda para todos, por la huella de su dirección o de sus bytes. No se guarda quién la pidió.
+Cada portada de internet se recorta una vez y se guarda para todos, por la huella de su dirección. No se guarda quién la pidió.

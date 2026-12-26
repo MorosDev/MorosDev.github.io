@@ -1,5 +1,5 @@
 // El recortador de portadas de Foster: le llega la dirección de una portada (o la portada misma) y regresa a quien sale en ella, sin su fondo.
-// El recorte lo hace Cloudflare Images (segment: foreground). Cada portada se recorta UNA vez y se guarda para todos: de las que hay que recortar,
+// El recorte lo hace Cloudflare Images (segment: foreground). Cada portada de internet se recorta UNA vez y se guarda para todos: de las que hay que recortar,
 // el plan gratis permite 5,000 nuevas al mes y al pasarse contesta un error, no cobra.
 // Se guardan en D1 y no en KV: el KV gratis deja escribir unas 1,000 veces al día en toda la cuenta, y de ahí salen las playlists compartidas.
 import PAGINA from './pagina.html';
@@ -54,6 +54,7 @@ async function guardar(env, clave, bytes) {
   if (van > GUARDADOS && van % 50 === 0) await env.RECORTES.prepare('DELETE FROM recortes WHERE rowid <= ?').bind(van - GUARDADOS).run();
 }
 
+/** Con [clave] se guarda el recorte para todos; sin ella no queda nada aquí. */
 async function recortar(env, ctx, foto, clave) {
   // Se aparta antes de recortar: así, aunque lleguen muchas a la vez, no se pasa del tope.
   const van = await env.RECORTES.prepare('INSERT INTO cuenta (mes, van) VALUES (?, 1) ON CONFLICT (mes) DO UPDATE SET van = van + 1 RETURNING van').bind(mes()).first('van');
@@ -71,8 +72,8 @@ async function recortar(env, ctx, foto, clave) {
     return falla(502, `images ${e.code ?? ''}`.trim(), String(e.message || e).slice(0, 300));
   }
   // Si no se pudo guardar, el recorte sirve igual: la próxima vez se hace otra vez.
-  ctx.waitUntil(guardar(env, clave, bytes).catch((e) => console.error('no se guardó', e)));
-  return imagen(bytes, { 'x-recorte': 'nuevo', 'x-tardo': String(Date.now() - empieza) });
+  if (clave) ctx.waitUntil(guardar(env, clave, bytes).catch((e) => console.error('no se guardó', e)));
+  return imagen(bytes, { 'x-recorte': 'nuevo', 'x-tardo': String(Date.now() - empieza), ...(clave ? {} : { 'cache-control': 'no-store' }) });
 }
 
 const imagen = (bytes, mas) => new Response(bytes, { headers: { ...encabezados, 'content-type': 'image/webp', 'cache-control': 'public, max-age=2592000', 'access-control-expose-headers': 'x-recorte, x-tardo', ...mas } });
@@ -83,9 +84,8 @@ async function pedido(request, env, ctx, url) {
     if (Number(request.headers.get('content-length')) > MAX_BYTES) return falla(413, 'grande', 'La foto pesa demasiado');
     const foto = await request.arrayBuffer();
     if (!foto.byteLength || foto.byteLength > MAX_BYTES) return falla(413, 'grande', 'La foto pesa demasiado o viene vacía');
-    const clave = `${VERSION}:f:${await huella(foto)}`;
-    const ya = await guardado(env, clave);
-    return ya ? imagen(new Uint8Array(ya), { 'x-recorte': 'guardado' }) : recortar(env, ctx, foto, clave);
+    // La que trae un archivo puede ser cualquier foto: se recorta y se olvida. La app guarda su recorte.
+    return recortar(env, ctx, foto, null);
   }
   const direccion = normal(url.searchParams.get('u') || '');
   if (!direccion) return falla(400, 'direccion', 'Esa dirección no es de una portada');
